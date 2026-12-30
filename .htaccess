@@ -10,10 +10,24 @@ RewriteEngine On
 # Bloquear carpetas internas y archivos subidos (se usan desde PHP, nunca por URL)
 RewriteRule ^(config|includes|libs|vendor|uploads|\.vs|\.git)(/|$) - [F,L]
 
+# Las redirecciones se arman con la dirección que escribió el visitante (protocolo + Host), no con el puerto
+# interno del servidor: detrás de Vercel o Render, Apache escucha en otro puerto (10000) y por http, y sin esto
+# mandaba a http://dominio:10000/, que no abre.
+RewriteRule ^ - [E=DS_PROTO:http]
+RewriteCond %{HTTPS} =on [OR]
+RewriteCond %{ENV:HTTPS} =on [OR]
+RewriteCond %{HTTP:X-Forwarded-Proto} =https [NC]
+RewriteRule ^ - [E=DS_PROTO:https]
+
 # Quitar index.php de la URL (respeta la subcarpeta donde esté instalado el proyecto)
 RewriteCond %{THE_REQUEST} /index\.php [NC]
 RewriteCond %{REQUEST_URI} ^(.*/)index\.php$ [NC]
-RewriteRule ^index\.php$ %1 [R=301,L]
+RewriteRule ^index\.php$ %{ENV:DS_PROTO}://%{HTTP_HOST}%1 [R=301,L]
+
+# Carpetas sin barra final (/admin -> /admin/): se hace aquí por la misma razón, antes de que Apache lo haga solo
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteCond %{REQUEST_URI} ^(.*[^/])$
+RewriteRule ^ %{ENV:DS_PROTO}://%{HTTP_HOST}%1/ [R=301,L]
 
 # Redirigir todo a index.php si no es archivo o carpeta
 RewriteCond %{REQUEST_FILENAME} !-f
